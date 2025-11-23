@@ -24,7 +24,9 @@ data class ScanUiState(
     val lastPartIndex: Int = 0,
     val outputPath: String,
     val delayMillis: Long = 1000L,
-    val isPausedForDelay: Boolean = false
+    val isPausedForDelay: Boolean = false,
+    val isScanning: Boolean = true,
+    val showSuccessPopup: Boolean = false
 )
 
 data class ScanPayload(
@@ -39,12 +41,13 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
     private val vmScope = CoroutineScope(Dispatchers.Main + Job())
 
     private val _state = MutableStateFlow(
-        ScanUiState(outputPath = File(storageRoot, "parts").absolutePath)
+        ScanUiState(outputPath = storageRoot.absolutePath)
     )
     val state: StateFlow<ScanUiState> = _state
 
     fun handleRawPayload(rawValue: String) {
-        if (_state.value.isPausedForDelay) return
+        val current = _state.value
+        if (current.isPausedForDelay || !current.isScanning) return
 
         val payload = parsePayload(rawValue) ?: run {
             _state.update { it.copy(lastMessage = "Ignored unreadable payload") }
@@ -68,12 +71,13 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
                 partsCaptured = it.partsCaptured + 1,
                 lastMessage = "Captured part ${payload.partIndex}",
                 lastPartIndex = payload.partIndex,
-                isPausedForDelay = true
+                isPausedForDelay = true,
+                showSuccessPopup = true
             )
         }
         vmScope.launch {
             delay(_state.value.delayMillis)
-            _state.update { it.copy(isPausedForDelay = false) }
+            _state.update { it.copy(isPausedForDelay = false, showSuccessPopup = false) }
         }
     }
 
@@ -86,8 +90,9 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
                 duplicates = 0,
                 lastMessage = "Cleared stored parts",
                 lastPartIndex = 0,
-                outputPath = File(storageRoot, "parts").absolutePath,
-                isPausedForDelay = false
+                outputPath = storageRoot.absolutePath,
+                isPausedForDelay = false,
+                showSuccessPopup = false
             )
         }
     }
@@ -96,20 +101,22 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
         _state.update { it.copy(delayMillis = value.coerceIn(0, 5000)) }
     }
 
+    fun setScanningEnabled(enabled: Boolean) {
+        _state.update { it.copy(isScanning = enabled) }
+    }
+
     private fun persistPayload(payload: ScanPayload) {
-        val partsDir = File(storageRoot, "parts").apply { mkdirs() }
-        val partFile = File(partsDir, "%05d.txt".format(payload.partIndex))
+        val partsDir = storageRoot.apply { mkdirs() }
+        val partFile = File(partsDir, "%d.txt".format(payload.partIndex))
         if (!partFile.exists()) {
             partFile.writeText(payload.payload)
         }
-        val aggregateFile = File(storageRoot, "assembled.txt")
-        aggregateFile.appendText(payload.payload + "\n")
     }
 
     private fun parsePayload(rawValue: String): ScanPayload? {
         val sepIndex = rawValue.indexOf(':')
         if (sepIndex <= 0) return null
-        val partIndex = rawValue.substring(0, sepIndex).toIntOrNull() ?: return null
+        val partIndex = rawValue.take(sepIndex).toIntOrNull() ?: return null
         if (partIndex <= 0) return null
         val payload = rawValue.substring(sepIndex + 1)
         return ScanPayload(partIndex, payload)

@@ -11,7 +11,9 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val storageRoot = File(filesDir, "qr_parts").apply { mkdirs() }
+        val storageRoot = (getExternalFilesDir(null) ?: filesDir).let { base ->
+            File(base, "qr_parts").apply { mkdirs() }
+        }
 
         setContent {
             AutoQRCodeTheme {

@@ -17,12 +17,17 @@ Mobile app that continuously scans QR code images shown on a laptop, decodes ord
 - Error handling: surface unreadable/invalid payloads and retry without stopping the loop.
 - Ability to delete all stored text files/parts between batches.
 - After a successful scan, show a success prompt and pause scanning for a configurable delay (default 1s) before accepting the next image.
+- Provide an explicit Start/Stop scanning control; when stopped, ignore camera decodes.
+- On each successful scan, show a popup with a green tick confirming the current image was processed.
+- Provide an “Open folder” button to launch the system file browser at the storage location.
+- When scanning is stopped, the camera box should appear black (not active preview).
 
 ## Non-Functional Requirements
 - Responsive preview at 30fps target; scanning loop should not block UI.
 - Handle low-light/glare conditions; show visual guidance box and torch toggle.
 - Works offline; no network dependency during scanning.
 - Min-SDK target: 24+; primary language: Kotlin; UI: Jetpack Compose + CameraX.
+- Use ML Kit over ZXing, because ZXing is out of support, and ML Kit is fast and good.
 
 ## Data Format
 ```text
@@ -31,6 +36,3 @@ Mobile app that continuously scans QR code images shown on a laptop, decodes ord
 - Fixed format. `1` = part sequence number (integer, 1-based). `data-string` = chunk text.
 - Part storage: use `parts/###.txt` per chunk (padded numbers).
 - Provide a function to delete all text files between batches.
-
-## Open Questions / Next Iterations
-- Choose QR decoder: ML Kit vs ZXing; need to validate offline support and license.

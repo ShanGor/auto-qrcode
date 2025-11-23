@@ -1,6 +1,9 @@
 package com.autoqrcode.app.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -11,12 +14,14 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +29,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -35,26 +43,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.autoqrcode.app.ScanViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.util.Size
+import com.autoqrcode.app.ScanViewModel
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 
 @Composable
 fun ScanScreen(viewModel: ScanViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var hasCameraPermission by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted -> hasCameraPermission = granted }
@@ -75,6 +86,10 @@ fun ScanScreen(viewModel: ScanViewModel) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.fillMaxWidth()
+        )
         StatusCard(
             partsCaptured = state.partsCaptured,
             duplicates = state.duplicates,
@@ -88,9 +103,19 @@ fun ScanScreen(viewModel: ScanViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Button(
+                onClick = { viewModel.setScanningEnabled(!state.isScanning) },
+                modifier = Modifier.weight(1f)
+            ) { Text(if (state.isScanning) "Stop scanning" else "Start scanning") }
+
+            Button(
                 onClick = viewModel::clearAll,
                 modifier = Modifier.weight(1f)
             ) { Text("Delete stored parts") }
+
+            Button(
+                onClick = { openFolder(context = context, path = state.outputPath) },
+                modifier = Modifier.weight(1f)
+            ) { Text("Open folder") }
         }
 
         Row(
@@ -99,7 +124,7 @@ fun ScanScreen(viewModel: ScanViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             var delayText by remember(state.delayMillis) {
-                mutableStateOf(String.format("%.2f", state.delayMillis / 1000.0))
+                mutableStateOf(String.format(Locale.ROOT, "%.2f", state.delayMillis / 1000.0))
             }
             TextField(
                 value = delayText,
@@ -125,8 +150,9 @@ fun ScanScreen(viewModel: ScanViewModel) {
             CameraPreview(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(3f / 4f),
-                onDecoded = viewModel::handleRawPayload
+                    .height(280.dp),
+                onDecoded = viewModel::handleRawPayload,
+                isActive = state.isScanning
             )
         } else {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
@@ -139,6 +165,16 @@ fun ScanScreen(viewModel: ScanViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        LaunchedEffect(state.showSuccessPopup) {
+            if (state.showSuccessPopup) {
+                snackbarHostState.showSnackbar(
+                    message = "Captured part ${state.lastPartIndex} ✅",
+                    withDismissAction = false,
+                    duration = SnackbarDuration.Short
+                )
+            }
+        }
     }
 }
 
@@ -171,10 +207,11 @@ private fun StatusCard(
 @Composable
 private fun CameraPreview(
     modifier: Modifier = Modifier,
-    onDecoded: (String) -> Unit
+    onDecoded: (String) -> Unit,
+    isActive: Boolean
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
     val previewExecutor = remember { Executors.newSingleThreadExecutor() }
 
@@ -183,6 +220,19 @@ private fun CameraPreview(
             previewExecutor.shutdown()
             cameraProviderFuture.get().unbindAll()
         }
+    }
+
+    if (!isActive) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawRect(Color.Black)
+            }
+            Text(text = "Stopped", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        }
+        DisposableEffect(Unit) {
+            onDispose { cameraProviderFuture.get().unbindAll() }
+        }
+        return
     }
 
     AndroidView(
@@ -235,6 +285,16 @@ private fun CameraPreview(
             previewView
         }
     )
+}
+
+private fun openFolder(context: Context, path: String) {
+    val dir = File(path).parentFile ?: File(path)
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    // We cannot provide an initial URI for plain file paths; let the user navigate.
+    runCatching { context.startActivity(intent) }
 }
 
 private class BarcodeAnalyzer(

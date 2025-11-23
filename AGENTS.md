@@ -1,9 +1,9 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `requirements/feature_plan.md` tracks requirements (fixed payload `1:data-string`, no session naming, clear-all-between-batches, configurable post-scan delay/prompt); keep it updated before coding new features.
+- `requirements/feature_plan.md` tracks requirements (fixed payload `1:data-string`, no session naming, clear-all-between-batches, configurable post-scan delay/prompt, start/stop control, success popup, open-folder button, black preview when stopped); keep it updated before coding new features.
 - Root-level Gradle config (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`) defines a single Android app module in `app/`.
-- `app/src/main/java/com/autoqrcode/app/` holds Kotlin sources; UI lives under `ui/`, theming under `ui/theme/`, and state in `ScanViewModel` (dedup, parse `seq:data`, writes `qr_parts/parts/###.txt` + `assembled.txt`, clear-all action, configurable delay/pause).
+- `app/src/main/java/com/autoqrcode/app/` holds Kotlin sources; UI lives under `ui/`, theming under `ui/theme/`, and state in `ScanViewModel` (dedup, parse `seq:data`, writes `qr_parts/parts/###.txt` + `assembled.txt`, clear-all action, configurable delay/pause, start/stop flag, success popup).
 - Resources are in `app/src/main/res/` (strings, colors, themes). Manifest is `app/src/main/AndroidManifest.xml` with camera permission and entry activity.
 
 ## Build, Test, and Development Commands
