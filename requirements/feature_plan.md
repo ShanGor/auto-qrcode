@@ -12,7 +12,7 @@ Mobile app that continuously scans QR code images shown on a laptop, decodes ord
 ## Functional Requirements
 - QR scan loop using rear camera preview with minimal latency.
 - Deduplication: maintain last N decoded payload hashes and ignore repeats.
-- Ordering: each QR payload must encode sequence metadata (`sessionId`, `partIndex`, `totalParts`); store parts accordingly.
+- Ordering: each QR payload would provide sequence number and data string.
 - Persistence: write outputs to app-private storage as UTF-8 `.txt` files; allow export/share after completion.
 - Error handling: surface unreadable/invalid payloads and retry without stopping the loop.
 - Session resume: reopen app and continue a session if not completed (cached parts).
@@ -24,20 +24,14 @@ Mobile app that continuously scans QR code images shown on a laptop, decodes ord
 - Works offline; no network dependency during scanning.
 - Min-SDK target: 24+; primary language: Kotlin; UI: Jetpack Compose + CameraX.
 
-## Data Format (initial proposal)
-```json
-{
-  "sessionId": "file-abc123",
-  "partIndex": 5,
-  "totalParts": 120,
-  "payload": "…encoded text chunk…",
-  "checksum": "sha256-of-payload"
-}
+## Data Format
+```text
+1:data-string
 ```
-- Accept both JSON payload and raw text with a prefix header: `aqr:<sessionId>:<partIndex>/<totalParts>:<checksum>:<data>`.
-- Part storage: use `sessionId/parts/###.txt` per chunk; assembled file named `<sessionId>.txt`.
+- This format is fixed, no need to change. The `1` is part sequence number, data-string is a string, no need this app to handle
+- Part storage: use `parts/###.txt` per chunk; assembled file named `<seq>.txt`.
+- Provide a function to delete all the text files; After eath batch, user would like to remove the texts for next task.
 
 ## Open Questions / Next Iterations
 - Choose QR decoder: ML Kit vs ZXing; need to validate offline support and license.
-- Maximum payload size per QR; may need compression/base64 rules.
-- Whether to auto-delete chunk files after assembly.
+
