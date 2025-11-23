@@ -1,22 +1,21 @@
 # Auto QRCode Scanner – Requirements
 
 ## Goal
-Mobile app that continuously scans QR code images shown on a laptop, decodes ordered file parts, skips duplicates, and writes recovered content to text files on the device.
+Mobile app that continuously scans QR code images shown on a laptop, decodes ordered file parts, skips duplicates, and writes recovered content to text files on the device. No session naming: the app always works on the current batch.
 
 ## Key User Flows
-- Operator opens app, selects/create an output session (target directory + base filename), then starts scanning.
+- Operator opens app and starts scanning immediately.
 - Phone camera points at the laptop screen; the app decodes each QR frame and appends new payloads in order.
 - If the same frame is shown again, the app ignores it and waits for the next image.
-- On completion or manual stop, the app saves the assembled text file and shows a brief summary (counts, errors, last chunk).
+- After a batch is done, operator can clear all stored parts/texts and start a fresh batch.
 
 ## Functional Requirements
 - QR scan loop using rear camera preview with minimal latency.
 - Deduplication: maintain last N decoded payload hashes and ignore repeats.
-- Ordering: each QR payload would provide sequence number and data string.
+- Ordering: each QR payload provides sequence number and data string.
 - Persistence: write outputs to app-private storage as UTF-8 `.txt` files; allow export/share after completion.
 - Error handling: surface unreadable/invalid payloads and retry without stopping the loop.
-- Session resume: reopen app and continue a session if not completed (cached parts).
-- Basic settings: toggle sound/vibration on success, choose output folder/name pattern.
+- Ability to delete all stored text files/parts between batches.
 
 ## Non-Functional Requirements
 - Responsive preview at 30fps target; scanning loop should not block UI.
@@ -28,10 +27,9 @@ Mobile app that continuously scans QR code images shown on a laptop, decodes ord
 ```text
 1:data-string
 ```
-- This format is fixed, no need to change. The `1` is part sequence number, data-string is a string, no need this app to handle
-- Part storage: use `parts/###.txt` per chunk; assembled file named `<seq>.txt`.
-- Provide a function to delete all the text files; After eath batch, user would like to remove the texts for next task.
+- Fixed format. `1` = part sequence number (integer, 1-based). `data-string` = chunk text.
+- Part storage: use `parts/###.txt` per chunk (padded numbers).
+- Provide a function to delete all text files between batches.
 
 ## Open Questions / Next Iterations
 - Choose QR decoder: ML Kit vs ZXing; need to validate offline support and license.
-

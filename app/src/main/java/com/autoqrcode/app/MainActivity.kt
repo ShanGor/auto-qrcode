@@ -11,11 +11,11 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val sessionRoot = File(filesDir, "sessions").apply { mkdirs() }
+        val storageRoot = File(filesDir, "qr_parts").apply { mkdirs() }
 
         setContent {
             AutoQRCodeTheme {
-                val scanViewModel: ScanViewModel = viewModel(factory = ScanViewModel.factory(sessionRoot))
+                val scanViewModel: ScanViewModel = viewModel(factory = ScanViewModel.factory(storageRoot))
                 ScanScreen(viewModel = scanViewModel)
             }
         }

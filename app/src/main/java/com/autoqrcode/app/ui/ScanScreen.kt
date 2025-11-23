@@ -13,6 +13,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +50,6 @@ import java.util.concurrent.Executors
 @Composable
 fun ScanScreen(viewModel: ScanViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var hasCameraPermission by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -68,24 +67,27 @@ fun ScanScreen(viewModel: ScanViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Session",
+            text = "Auto QR Decode",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
-        TextField(
-            modifier = Modifier.fillMaxWidth(),
-            value = state.sessionId,
-            onValueChange = viewModel::setSessionId,
-            label = { Text("Session name / file id") },
-            singleLine = true
-        )
-
         StatusCard(
             partsCaptured = state.partsCaptured,
             duplicates = state.duplicates,
             lastMessage = state.lastMessage,
-            outputPath = state.outputPath
+            outputPath = state.outputPath,
+            lastPartIndex = state.lastPartIndex
         )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Button(
+                onClick = viewModel::clearAll,
+                modifier = Modifier.weight(1f)
+            ) { Text("Delete stored parts") }
+        }
 
         if (hasCameraPermission) {
             CameraPreview(
@@ -113,7 +115,8 @@ private fun StatusCard(
     partsCaptured: Int,
     duplicates: Int,
     lastMessage: String,
-    outputPath: String
+    outputPath: String,
+    lastPartIndex: Int
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -123,6 +126,7 @@ private fun StatusCard(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Captured parts: $partsCaptured", style = MaterialTheme.typography.bodyLarge)
+            Text("Last part index: $lastPartIndex", style = MaterialTheme.typography.bodyMedium)
             Text("Duplicates ignored: $duplicates", style = MaterialTheme.typography.bodyMedium)
             if (lastMessage.isNotBlank()) {
                 Text("Last: $lastMessage", style = MaterialTheme.typography.bodyMedium)
