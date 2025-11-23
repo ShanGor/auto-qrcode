@@ -25,7 +25,7 @@ data class ScanUiState(
     val outputPath: String,
     val delayMillis: Long = 1000L,
     val isPausedForDelay: Boolean = false,
-    val isScanning: Boolean = true,
+    val isScanning: Boolean = false,
     val showSuccessPopup: Boolean = false
 )
 

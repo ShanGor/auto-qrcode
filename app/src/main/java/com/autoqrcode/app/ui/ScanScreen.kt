@@ -3,18 +3,22 @@ package com.autoqrcode.app.ui
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.util.Size
+import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -43,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -105,12 +111,12 @@ fun ScanScreen(viewModel: ScanViewModel) {
             Button(
                 onClick = { viewModel.setScanningEnabled(!state.isScanning) },
                 modifier = Modifier.weight(1f)
-            ) { Text(if (state.isScanning) "Stop scanning" else "Start scanning") }
+            ) { Text(if (state.isScanning) "Stop" else "Start") }
 
             Button(
                 onClick = viewModel::clearAll,
                 modifier = Modifier.weight(1f)
-            ) { Text("Delete stored parts") }
+            ) { Text("Clear files") }
 
             Button(
                 onClick = { openFolder(context = context, path = state.outputPath) },
@@ -147,13 +153,20 @@ fun ScanScreen(viewModel: ScanViewModel) {
         }
 
         if (hasCameraPermission) {
-            CameraPreview(
+            // 修改开始：使用 Box 包裹并强制裁剪
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(280.dp),
-                onDecoded = viewModel::handleRawPayload,
-                isActive = state.isScanning
-            )
+                    .requiredHeight(400.dp) // 1. 在这里固定高度
+                    .clipToBounds()         // 2. 关键：强制裁剪超出部分，防止 PreviewView 溢出
+                    .background(Color.Black) // 可选：避免加载时的白屏闪烁
+            ) {
+                CameraPreview(
+                    modifier = Modifier.fillMaxSize(), // 3. 让 CameraPreview 填满这个 Box 即可
+                    onDecoded = viewModel::handleRawPayload,
+                    isActive = state.isScanning
+                )
+            }
         } else {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
                 Text("Grant camera permission")
@@ -240,6 +253,11 @@ private fun CameraPreview(
         factory = { viewContext ->
             val previewView = PreviewView(viewContext).apply {
                 implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             }
 
             val preview = Preview.Builder().build().also {
@@ -251,8 +269,12 @@ private fun CameraPreview(
                 .build()
             val scanner = BarcodeScanning.getClient(options)
 
+            val resolutionSelector = ResolutionSelector.Builder().setResolutionStrategy(
+                ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER)
+            ).build()
+
             val analysis = ImageAnalysis.Builder()
-                .setTargetResolution(Size(1280, 720))
+                .setResolutionSelector(resolutionSelector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                 .build()
