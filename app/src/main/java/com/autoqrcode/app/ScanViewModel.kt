@@ -4,9 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
 import java.security.MessageDigest
 import java.util.ArrayDeque
@@ -17,7 +22,9 @@ data class ScanUiState(
     val duplicates: Int = 0,
     val lastMessage: String = "",
     val lastPartIndex: Int = 0,
-    val outputPath: String
+    val outputPath: String,
+    val delayMillis: Long = 1000L,
+    val isPausedForDelay: Boolean = false
 )
 
 data class ScanPayload(
@@ -29,6 +36,7 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
 
     private val seenHashes = ArrayDeque<String>()
     private val maxHashes = 32
+    private val vmScope = CoroutineScope(Dispatchers.Main + Job())
 
     private val _state = MutableStateFlow(
         ScanUiState(outputPath = File(storageRoot, "parts").absolutePath)
@@ -36,6 +44,8 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
     val state: StateFlow<ScanUiState> = _state
 
     fun handleRawPayload(rawValue: String) {
+        if (_state.value.isPausedForDelay) return
+
         val payload = parsePayload(rawValue) ?: run {
             _state.update { it.copy(lastMessage = "Ignored unreadable payload") }
             return
@@ -57,8 +67,13 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
             it.copy(
                 partsCaptured = it.partsCaptured + 1,
                 lastMessage = "Captured part ${payload.partIndex}",
-                lastPartIndex = payload.partIndex
+                lastPartIndex = payload.partIndex,
+                isPausedForDelay = true
             )
+        }
+        vmScope.launch {
+            delay(_state.value.delayMillis)
+            _state.update { it.copy(isPausedForDelay = false) }
         }
     }
 
@@ -71,9 +86,14 @@ class ScanViewModel(private val storageRoot: File) : ViewModel() {
                 duplicates = 0,
                 lastMessage = "Cleared stored parts",
                 lastPartIndex = 0,
-                outputPath = File(storageRoot, "parts").absolutePath
+                outputPath = File(storageRoot, "parts").absolutePath,
+                isPausedForDelay = false
             )
         }
+    }
+
+    fun updateDelayMillis(value: Long) {
+        _state.update { it.copy(delayMillis = value.coerceIn(0, 5000)) }
     }
 
     private fun persistPayload(payload: ScanPayload) {

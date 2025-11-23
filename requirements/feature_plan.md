@@ -16,6 +16,7 @@ Mobile app that continuously scans QR code images shown on a laptop, decodes ord
 - Persistence: write outputs to app-private storage as UTF-8 `.txt` files; allow export/share after completion.
 - Error handling: surface unreadable/invalid payloads and retry without stopping the loop.
 - Ability to delete all stored text files/parts between batches.
+- After a successful scan, show a success prompt and pause scanning for a configurable delay (default 1s) before accepting the next image.
 
 ## Non-Functional Requirements
 - Responsive preview at 30fps target; scanning loop should not block UI.

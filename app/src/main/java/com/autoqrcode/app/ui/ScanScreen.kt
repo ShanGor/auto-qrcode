@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,11 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.autoqrcode.app.ScanViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.util.Size
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -87,6 +91,34 @@ fun ScanScreen(viewModel: ScanViewModel) {
                 onClick = viewModel::clearAll,
                 modifier = Modifier.weight(1f)
             ) { Text("Delete stored parts") }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            var delayText by remember(state.delayMillis) {
+                mutableStateOf(String.format("%.2f", state.delayMillis / 1000.0))
+            }
+            TextField(
+                value = delayText,
+                onValueChange = {
+                    delayText = it
+                    it.toDoubleOrNull()?.let { seconds ->
+                        viewModel.updateDelayMillis((seconds * 1000).toLong())
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text("Delay seconds after success") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Text(
+                text = if (state.isPausedForDelay) "Pausing…" else "Ready",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(end = 4.dp)
+            )
         }
 
         if (hasCameraPermission) {
@@ -157,7 +189,7 @@ private fun CameraPreview(
         modifier = modifier,
         factory = { viewContext ->
             val previewView = PreviewView(viewContext).apply {
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                implementationMode = PreviewView.ImplementationMode.PERFORMANCE
             }
 
             val preview = Preview.Builder().build().also {
@@ -170,7 +202,9 @@ private fun CameraPreview(
             val scanner = BarcodeScanning.getClient(options)
 
             val analysis = ImageAnalysis.Builder()
+                .setTargetResolution(Size(1280, 720))
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                 .build()
                 .apply {
                     setAnalyzer(
