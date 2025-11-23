@@ -3,18 +3,21 @@ package com.autoqrcode.app.ui
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.view.ViewGroup
+import android.os.Environment
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import android.util.Size
+import androidx.annotation.RequiresApi
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,6 +68,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun ScanScreen(viewModel: ScanViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -269,9 +272,14 @@ private fun CameraPreview(
                 .build()
             val scanner = BarcodeScanning.getClient(options)
 
-            val resolutionSelector = ResolutionSelector.Builder().setResolutionStrategy(
-                ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER)
-            ).build()
+            val resolutionSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(
+                    AspectRatioStrategy(
+                        AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY.preferredAspectRatio,
+                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                    )
+                )
+                .build()
 
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(resolutionSelector)
@@ -309,14 +317,40 @@ private fun CameraPreview(
     )
 }
 
+@RequiresApi(Build.VERSION_CODES.O)
 private fun openFolder(context: Context, path: String) {
-    val dir = File(path).parentFile ?: File(path)
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val file = File(path)
+    // 确保我们要打开的是文件夹，如果是文件则取其父目录
+    val dir = if (file.isFile) file.parentFile else file
+    if (dir == null) return
+
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+
+    val extRoot = Environment.getExternalStorageDirectory().absolutePath
+    // 检查路径是否在外部存储中
+    if (dir.absolutePath.startsWith(extRoot)) {
+        // 获取相对路径，例如 "Documents/MyQR"
+        // 注意：removePrefix 可能会留下一个开头的 "/"，需要去掉
+        val relative = dir.absolutePath.removePrefix(extRoot).trim('/')
+
+        // 构建 Document ID，格式通常是 "primary:Documents/MyQR"
+        val docId = "primary:$relative"
+
+        // 【关键修改】：使用 buildDocumentUri 而不是 buildTreeDocumentUri
+        // EXTRA_INITIAL_URI 期望指向目标文件夹的 Document URI
+        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
+
+        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, uri)
     }
-    // We cannot provide an initial URI for plain file paths; let the user navigate.
-    runCatching { context.startActivity(intent) }
+
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    runCatching {
+        context.startActivity(intent)
+    }.onFailure {
+        // 如果跳转失败（比如设备不支持 DocumentsUI），可以在这里处理
+        it.printStackTrace()
+    }
 }
 
 private class BarcodeAnalyzer(
